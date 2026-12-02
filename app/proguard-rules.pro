@@ -1,0 +1,4 @@
+-keep class com.igviewer.MainActivity { *; }
+-keep class * extends android.app.Activity
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
+-dontwarn org.json.**

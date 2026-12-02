@@ -1,22 +1,27 @@
-plugins {
-    id 'com.android.application'
-}
+apply plugin: 'com.android.application'
 
 android {
-    namespace 'com.example.igviewer'
+    namespace 'com.igviewer'
     compileSdk 34
 
     defaultConfig {
-        applicationId "com.example.igviewer"
-        minSdk 24
+        applicationId "com.igviewer"
+        minSdk 26
         targetSdk 34
-        versionCode 2
-        versionName "2.0"
+        versionCode 1
+        versionName "1"
     }
 
     buildTypes {
+        debug {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
         release {
-            minifyEnabled false
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
 
