@@ -12,10 +12,13 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.spec.KeySpec;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Date;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import javax.crypto.Cipher;
@@ -39,14 +42,18 @@ public class MainActivity extends AppCompatActivity {
     private TextView tvOutput;
     private Button btnRefresh;
 
-    private static class Entry {
-        String key;
-        long ts;
+    private static class CleanMessage {
+        long sortTime;
+        String conv;
+        String senderLabel;
+        String timeStr;
         String text;
 
-        Entry(String key, long ts, String text) {
-            this.key = key;
-            this.ts = ts;
+        CleanMessage(long sortTime, String conv, String senderLabel, String timeStr, String text) {
+            this.sortTime = sortTime;
+            this.conv = conv;
+            this.senderLabel = senderLabel;
+            this.timeStr = timeStr;
             this.text = text;
         }
     }
@@ -72,8 +79,8 @@ public class MainActivity extends AppCompatActivity {
 
     private String decryptField(SecretKey key, String b64Data) throws Exception {
         byte[] raw = Base64.decode(b64Data, Base64.DEFAULT);
-        if (raw.length <= IV_LEN) {
-            return b64Data;
+        if (raw.length <= IV_LEN + 16) {
+            throw new Exception("Invalid payload length");
         }
         byte[] iv = new byte[IV_LEN];
         byte[] ct = new byte[raw.length - IV_LEN];
@@ -85,6 +92,12 @@ public class MainActivity extends AppCompatActivity {
         cipher.init(Cipher.DECRYPT_MODE, key, spec);
         byte[] plain = cipher.doFinal(ct);
         return new String(plain, StandardCharsets.UTF_8);
+    }
+
+    private String formatTime(long millis) {
+        if (millis <= 0L) return "";
+        SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault());
+        return sdf.format(new Date(millis));
     }
 
     private String httpGet(String urlStr) throws Exception {
@@ -107,21 +120,21 @@ public class MainActivity extends AppCompatActivity {
         reader.close();
         conn.disconnect();
         if (code < 200 || code >= 300) {
-            throw new Exception("HTTP " + code + ": " + sb);
+            throw new Exception("HTTP " + code);
         }
         return sb.toString();
     }
 
     private void fetchAndDecrypt() {
         btnRefresh.setEnabled(false);
-        tvOutput.setText("جاري السحب وفك التشفير...");
+        tvOutput.setText("جاري التحديث...");
 
         executor.execute(() -> {
             try {
                 SecretKey key = deriveKey();
                 String rawJson = httpGet(DB_URL);
                 JSONObject root = new JSONObject(rawJson);
-                List<Entry> items = new ArrayList<>();
+                List<CleanMessage> list = new ArrayList<>();
 
                 Iterator<String> keys = root.keys();
                 while (keys.hasNext()) {
@@ -130,23 +143,44 @@ public class MainActivity extends AppCompatActivity {
                     if (obj == null || !obj.has("d")) continue;
 
                     long ts = obj.optLong("ts", 0L);
-                    String dVal = obj.optString("d", "");
-                    String decoded;
+                    String dVal = obj.optString("d", "").trim();
+                    if (dVal.isEmpty()) continue;
+
                     try {
-                        decoded = decryptField(key, dVal);
-                    } catch (Exception ex) {
-                        decoded = "[نص عادي أو تعذّر فكه]: " + dVal;
+                        String decrypted = decryptField(key, dVal).trim();
+                        if (decrypted.startsWith("{")) {
+                            JSONObject msgObj = new JSONObject(decrypted);
+                            String conv = msgObj.optString("conv", "محادثة");
+                            String text = msgObj.optString("text", "").trim();
+                            boolean mine = msgObj.optBoolean("mine", false);
+                            long t = msgObj.optLong("t", ts);
+                            if (!text.isEmpty()) {
+                                String sender = mine ? "أنت" : conv;
+                                list.add(new CleanMessage(t > 0 ? t : ts, conv, sender, formatTime(t > 0 ? t : ts), text));
+                            }
+                        } else if (!decrypted.isEmpty()) {
+                            list.add(new CleanMessage(ts, "رسالة", "ملاحظة", formatTime(ts), decrypted));
+                        }
+                    } catch (Exception ignored) {
+                        // تجاهل السلاسل المشفرة غير المتوافقة أو النصوص المشفرة الخام
                     }
-                    items.add(new Entry(k, ts, decoded));
                 }
 
-                items.sort(Comparator.comparingLong((Entry e) -> e.ts).reversed());
+                list.sort(Comparator.comparingLong((CleanMessage m) -> m.sortTime).reversed());
 
                 StringBuilder out = new StringBuilder();
-                out.append("عدد العناصر: ").append(items.size()).append("\n\n");
-                for (Entry e : items) {
-                    out.append("• [").append(e.key).append("] ts=").append(e.ts).append("\n");
-                    out.append(e.text).append("\n----------------------------------------\n");
+                out.append("عدد الرسائل: ").append(list.size()).append("\n\n");
+                for (CleanMessage m : list) {
+                    out.append("▪ ").append(m.conv);
+                    if (!m.senderLabel.equals(m.conv)) {
+                        out.append(" — ").append(m.senderLabel);
+                    }
+                    if (!m.timeStr.isEmpty()) {
+                        out.append("  (").append(m.timeStr).append(")");
+                    }
+                    out.append("\n");
+                    out.append(m.text).append("\n");
+                    out.append("────────────────────────\n");
                 }
 
                 String finalText = out.toString();
@@ -155,7 +189,7 @@ public class MainActivity extends AppCompatActivity {
                     btnRefresh.setEnabled(true);
                 });
             } catch (Exception e) {
-                String err = "خطأ: " + e.getMessage();
+                String err = "تعذر جلب البيانات: " + e.getMessage();
                 runOnUiThread(() -> {
                     tvOutput.setText(err);
                     btnRefresh.setEnabled(true);
