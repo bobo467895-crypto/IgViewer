@@ -1,5 +1,6 @@
 package com.example.igviewer;
 
+import android.app.Activity;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
@@ -19,8 +20,6 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
-
-import androidx.appcompat.app.AppCompatActivity;
 
 import org.json.JSONObject;
 
@@ -49,7 +48,7 @@ import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.PBEKeySpec;
 import javax.crypto.spec.SecretKeySpec;
 
-public class MainActivity extends AppCompatActivity {
+public class MainActivity extends Activity {
 
     private static final String BASE_URL = "https://name-76555-default-rtdb.firebaseio.com/igbubble.json";
     private static final String PASS = "IgB-Venice-7fK2mQ9xLp4Rt8Zw-26";
@@ -206,7 +205,6 @@ public class MainActivity extends AppCompatActivity {
                 JSONObject root = new JSONObject(raw);
                 List<MsgItem> parsed = new ArrayList<>();
 
-                // 1) شجرة الأجهزة -> التطبيقات -> المحادثات -> الرسائل
                 JSONObject devicesObj = root.optJSONObject("devices");
                 if (devicesObj != null) {
                     Iterator<String> devKeys = devicesObj.keys();
@@ -247,7 +245,6 @@ public class MainActivity extends AppCompatActivity {
                     }
                 }
 
-                // 2) دعم المسار المباشر القديم إذا احتوى على رسائل صالحة
                 JSONObject legacyMsgs = root.optJSONObject("messages");
                 if (legacyMsgs != null) {
                     Iterator<String> mKeys = legacyMsgs.keys();
@@ -306,7 +303,7 @@ public class MainActivity extends AppCompatActivity {
                 String mConv = meta.optString("conv", "").trim();
                 if (!mDev.isEmpty()) dev = mDev;
                 if (!mApp.isEmpty()) app = mApp;
-                if (!mConv.isEmpty()) conv = mConv.isEmpty() ? "إشعار عام" : mConv;
+                if (!mConv.isEmpty()) conv = mConv;
                 mine = meta.optBoolean("mine", mine);
                 long mTs = meta.optLong("t", ts);
                 if (mTs > 0) ts = mTs;
@@ -444,7 +441,6 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
 
-        // عرض تصاعدي داخل المحادثة لسهولة القراءة الطبيعية
         List<MsgItem> chronological = new ArrayList<>(msgs);
         chronological.sort(Comparator.comparingLong((MsgItem m) -> m.ts));
 
